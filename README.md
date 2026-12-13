@@ -6,12 +6,12 @@
 |---|---|
 | `mobile/` | Member app (Expo / React Native, TypeScript) for Android + iOS |
 | `supabase/migrations/` | Postgres schema + Row Level Security (run in the Supabase SQL editor) |
-| `admin/` | Admin web panel (planned) |
+| `admin/` | Admin web panel (Vite + React + Tailwind): approvals, members, plans/payments, banners, announcements |
 
 ## One-time setup
 
 1. Create a free project at https://supabase.com.
-2. Supabase dashboard > SQL Editor > paste and run `supabase/migrations/0001_init.sql`, then run `supabase/migrations/0002_grants.sql` (new Supabase projects don't grant table access to the API by default).
+2. Supabase dashboard > SQL Editor > paste and run, in order, each file in `supabase/migrations/` (`0001_init.sql`, `0002_grants.sql`, `0003_assign_membership.sql`). New Supabase projects don't grant table access to the API by default, which is what 0002 fixes.
 3. Supabase > Authentication > Providers > Email: turn **off** "Confirm email" while testing.
 4. Copy `mobile/.env.example` to `mobile/.env` and fill in the Project URL (without `/rest/v1/`) and the
    **publishable** (anon) key (Project Settings > API Keys). Never use the secret/service_role key. `.env` is gitignored.
@@ -27,6 +27,18 @@ npx expo start
 ```
 
 Open with a development build (below), or press `w` for a quick web preview.
+
+## Run the admin panel
+
+```
+cd admin
+copy .env.example .env      # then fill in the Supabase URL and publishable key
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 and log in with an admin account. Deploy to Vercel or Netlify with root directory `admin`,
+build command `npm run build`, output `dist`, and the two `VITE_` variables.
 
 ## APK for your Android phone (no Android Studio needed)
 

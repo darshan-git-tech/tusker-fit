@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
 
 import { Card, Muted, Title } from "@/components/ui";
+import { fromDateStr, toDateStr } from "@/lib/dates";
 import { supabase } from "@/lib/supabase";
 import { colors, radius } from "@/lib/theme";
 import { useAuth } from "@/providers/auth";
@@ -12,15 +13,16 @@ type Membership = { plan_name: string; start_date: string; end_date: string };
 type Banner = { id: string; title: string; image_url: string | null; link_url: string | null };
 type Announcement = { id: string; title: string; body: string; created_at: string };
 
+// end_date is inclusive: on the last day there is still 1 day left
 function daysLeft(endDate: string) {
-  const end = new Date(`${endDate}T23:59:59`);
-  return Math.ceil((end.getTime() - Date.now()) / 86400000);
+  const diff = Math.round((fromDateStr(endDate).getTime() - fromDateStr(toDateStr()).getTime()) / 86400000);
+  return diff + 1;
 }
 
 function membershipState(m: Membership | null) {
   if (!m) return { label: "No plan", color: colors.muted, detail: "Visit the front desk to start a plan." };
   const left = daysLeft(m.end_date);
-  if (left < 0) return { label: "Expired", color: colors.danger, detail: `Expired on ${m.end_date}. Renew at the front desk.` };
+  if (left <= 0) return { label: "Expired", color: colors.danger, detail: `Expired on ${m.end_date}. Renew at the front desk.` };
   if (left <= 7) return { label: "Expiring soon", color: colors.warning, detail: `${left} day(s) left · ends ${m.end_date}` };
   return { label: "Active", color: colors.success, detail: `${left} days left · ends ${m.end_date}` };
 }

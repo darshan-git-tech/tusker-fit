@@ -11,7 +11,7 @@ Setup and build commands are in the root [README.md](../README.md). The original
 | Platforms | Android + iOS from one codebase |
 | Mobile | React Native + Expo (SDK 58), TypeScript, Expo Router |
 | Backend | Supabase (Postgres, Auth, Storage, Edge Functions). No custom server. **Live**, see section 8. |
-| Admin | Separate React web panel (`admin/`, **not built yet**), same Supabase project. Until it exists, admin actions are done with SQL (see section 8). |
+| Admin | Separate React web panel in `admin/` (Vite + React + TypeScript + Tailwind + TanStack Query), same Supabase project. **Built**, deployment pending (see section 8). |
 | Payments | None in-app. Cash/UPI taken at the gym and recorded by an admin. |
 | Language | English only for now |
 | Sign-in | Email + password (phone OTP costs SMS money). Email confirmation is currently **off** for testing, turn it on before launch. |
@@ -27,7 +27,18 @@ Tusk/
   README.md                  setup, run, APK build
   docs/PROJECT.md            this file
   Flowchart.jpg              original product flowchart
-  supabase/migrations/       SQL schema (0001), API grants (0002), RLS, seed data (run in order in the SQL editor)
+  supabase/migrations/       SQL: 0001 schema+RLS, 0002 API grants, 0003 assign_membership() (run in order in the SQL editor)
+  admin/                     Admin web panel (Vite + React)
+    .env                     local only, gitignored (VITE_SUPABASE_URL / _ANON_KEY). Template: .env.example
+    vercel.json, public/_redirects   SPA fallback for Vercel / Netlify
+    src/
+      main.tsx, App.tsx      providers + routes (RequireAdmin guard)
+      auth.tsx               session + profile context, isAdmin
+      data.ts                react-query hooks (members, plans, banners, announcements, month revenue)
+      lib/supabase.ts        client + row types + fail() helper
+      lib/format.ts          local-date helpers, money (INR), membershipInfo() state logic
+      components/            Layout (sidebar), ui.tsx (Button, Card, Input, Badge...)
+      pages/                 Login, Dashboard, Approvals, Members, MemberDetail, Plans, Banners, Announcements
   mobile/                    Expo member app
     app.json                 name, bundle id com.tuskerfit.mysuru, Expo owner/projectId, icons, plugins
     eas.json                 build profiles: preview (APK, uses EAS "preview" env vars), development, production (AAB)
@@ -62,7 +73,7 @@ Path alias: `@/*` maps to `mobile/src/*`. Keep non-route code outside `src/app/`
 | Workout log (log sessions with exercises/sets/reps/weight, history, delete) | Built, **works** (tested on Android phone) |
 | Android APK (EAS preview build) | **Built and installed on a real phone** (see section 8) |
 | iOS build | Not possible yet (needs Apple Developer account) |
-| Admin web panel | **Not started** |
+| Admin web panel | **Built, builds/typechecks/lints clean, login page verified in a browser.** Logged-in pages are untested against live data until `0003` is applied and an admin logs in. Not deployed yet. |
 | Push notifications (token registration, sending, expiry reminders) | **Not started** |
 | Automated tests | None |
 
@@ -79,6 +90,19 @@ Verified: `tsc --noEmit` clean, `expo lint` clean, `expo-doctor` 20/20, Android 
 - The splash screen stays up until the first session and profile load finishes.
 - The session is stored in AsyncStorage.
 - **Roles are not routed in the app yet.** Admins and trainers use the web panel. If an admin opens the mobile app they simply see the member UI.
+
+### Admin panel
+Admin-only: after login the profile must be `role = 'admin'` and `status = 'active'`, otherwise a "Not an admin account" screen is shown. This is a UX gate only; the real protection is RLS in the database. Pages:
+- **Dashboard:** pending count, active members, expiring in 7 days, expired/no plan, and payments collected this month, plus an expiring-soon list.
+- **Approvals:** approve, or reject with an optional reason shown to the member.
+- **Members / member detail:** search and filter; approve, reject, suspend, reactivate; change role (member/trainer/admin, not your own); assign or renew a membership with payment; membership history (delete to fix mistakes); payment ledger.
+- **Plans:** create, edit, deactivate (no delete, old memberships reference them).
+- **Banners:** upload image to the public `banners` bucket (max 3 MB), optional link and schedule, show/hide, delete.
+- **Announcements:** post a title and message that appears on every active member's Home screen. There is no push yet.
+
+Assigning a plan calls the `assign_membership(...)` database function (migration 0003). It inserts the membership and the payment in one transaction, only for admins, with `end_date = start + duration_days - 1` (inclusive). Renewing early defaults the start to the day after the current end date. The paid date is set in `Asia/Kolkata`.
+
+Membership state (shared rule in `admin/src/lib/format.ts` and the mobile Home screen): `expired` if `end_date` is before today, `expiring` if 6 days or fewer remain after today (7 days left counting today), otherwise `active`; `none` if the member has no membership. The latest `end_date` wins.
 
 ### Account lifecycle
 `signUp()` creates an `auth.users` row. A DB trigger (`handle_new_user`) creates a `profiles` row with `status = 'pending'`, `role = 'member'`, copying `full_name` and `phone` from signup metadata. An admin sets `status` to `active` or `rejected` (with `rejection_reason`), or `suspended` later.
@@ -124,25 +148,18 @@ Membership status (Active / Expiring soon / Expired) is **computed in the client
 
 ## 6. Remaining work, in order
 
-Done: backend setup, first admin, first APK (see section 8).
+Done: backend setup, first admin, first APK, admin web panel code (see sections 3 and 8).
 
-1. **Admin web panel** (`admin/`: Vite + React + TypeScript + Tailwind, hosted on Vercel or Netlify). This is the next priority, because right now approvals, plans and banners need raw SQL:
-   - admin login that rejects non-admins
-   - pending approvals (approve/reject with reason)
-   - member list and search
-   - assign or renew a membership and record a payment
-   - banner manager with image upload to the `banners` bucket
-   - announcement composer
-   - trainer accounts (set `role = 'trainer'`)
-   - seed `membership_plans` (none exist yet)
-2. **Calorie tracker / workout log follow-ups:** daily calorie goal, recent/favourite foods, edit a logged entry or workout, templates, per-exercise history/PRs.
-3. **Password reset** and **account deletion** (needed before release; Apple requires deletion).
-4. **Push notifications:**
+1. **Apply migration 0003, deploy the admin panel** (Vercel or Netlify, root directory `admin`, build `npm run build`, output `dist`, env vars `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`), then smoke-test every admin page with real data and fix what breaks. Create the real plans.
+2. **Admin follow-ups:** trainers' own view (currently admin-only), member export (CSV), payment edit/void, reorder banners by drag, audit log of admin actions.
+3. **Calorie tracker / workout log follow-ups:** daily calorie goal, recent/favourite foods, edit a logged entry or workout, templates, per-exercise history/PRs.
+4. **Password reset** and **account deletion** (needed before release; Apple requires deletion).
+5. **Push notifications:**
    - register the token in `push_tokens` after login
    - Edge Function that sends via the Expo push API on welcome (profile approved), announcement, and expiry reminders at 7, 3 and 0 days (scheduled with pg_cron)
    - Android needs a Firebase project and `google-services.json`; iOS needs an Apple Developer account
-5. **Before real members use it:** turn Supabase email confirmation back on (and set up custom SMTP, the built-in mailer is heavily rate limited), review RLS once more, and set an `eas.json` production profile with its own EAS `production` env vars.
-6. **Store release:** Google Play ($25 once) and Apple Developer ($99/year). Apple requires in-app account deletion and a pre-approved demo account for reviewers.
+6. **Before real members use it:** turn Supabase email confirmation back on (and set up custom SMTP, the built-in mailer is heavily rate limited), review RLS once more, and set an `eas.json` production profile with its own EAS `production` env vars.
+7. **Store release:** Google Play ($25 once) and Apple Developer ($99/year). Apple requires in-app account deletion and a pre-approved demo account for reviewers.
 
 ### Ideas for later
 QR check-in and streaks, workout templates, body measurements and progress photos, class and trainer schedule, trainer-assigned plans, Kannada UI, online renewals (UPI/Razorpay), WhatsApp reminders.
@@ -176,11 +193,9 @@ Only public identifiers are recorded here. Never write passwords or secret/servi
 - **Cloud builds:** EAS does not read `.env`. Variables live in the EAS `preview` environment: `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` (list with `npx eas-cli env:list preview`). A `production` environment must be created separately before a store build.
 
 ### Common tasks
-- **Run locally:** `cd mobile; npx expo start`, press `w` for the browser preview.
+- **Run the app locally:** `cd mobile; npx expo start`, press `w` for the browser preview.
+- **Run the admin panel locally:** `cd admin; npm install; npm run dev` (http://localhost:5173). Needs `admin/.env`. Check with `npm run build` and `npm run lint` before pushing.
 - **Build an APK:** `cd mobile; npx eas-cli build --platform android --profile preview` (needs `npx eas-cli login`). Takes ~15-20 min; the result is a download link/QR on the build page. Free EAS plans have a monthly build quota, so test in the browser preview first.
-- **Create/promote an admin** (SQL editor; the person must have signed up first):
+- **Create the first admin** (SQL editor; the person must have signed up in the app first). After that, use the admin panel's member page to change roles:
   `update profiles set role = 'admin', status = 'active' where email = 'person@example.com';`
-- **Approve a member:** same query with `role = 'member'` (or just `set status = 'active'`). Reject: `set status = 'rejected', rejection_reason = '...'`.
-- **Give a member a plan** (until the admin panel exists):
-  `insert into memberships (member_id, plan_name, start_date, end_date) select id, 'Monthly', current_date, current_date + 30 from profiles where email = 'person@example.com';`
-  and optionally a matching row in `payments`.
+- **Approve / assign plans / manage banners:** use the admin panel. SQL fallbacks: approve with `update profiles set status = 'active' where email = '...'`; assign a plan with `select assign_membership(member_id, plan_id, start_date, amount, 'cash')`.

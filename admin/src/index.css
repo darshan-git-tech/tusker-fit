@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0b0b0c;
+  --color-card: #161618;
+  --color-line: #2a2a2e;
+  --color-muted: #9a9aa2;
+  --color-brand: #ff8a00;
+  --color-ok: #2ecc71;
+  --color-warn: #f5c518;
+  --color-bad: #ff4d4f;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  background: var(--color-bg);
+  color: #fff;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+input[type="date"],
+input[type="datetime-local"] {
+  color-scheme: dark;
+}
