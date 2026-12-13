@@ -37,10 +37,13 @@ Tusk/
         _layout.tsx          root: AuthProvider + route guards
         (auth)/login.tsx, signup.tsx
         pending.tsx          pending / rejected / suspended screen
-        (tabs)/              index (Home), food, workout, profile
+        (tabs)/              index (Home), food (calorie tracker), workout (history), profile
+        add-food.tsx         modal: search foods / create custom food / log servings
+        new-workout.tsx      modal: build a workout (exercises, sets, duration, intensity)
       components/ui.tsx      Screen, Title, Muted, Card, Input, Button
       lib/supabase.ts        client, Profile type, isSupabaseConfigured
       lib/theme.ts           colors
+      lib/dates.ts           local-date helpers (see note below)
       providers/auth.tsx     session + profile context, useAuth()
 ```
 
@@ -55,8 +58,8 @@ Path alias: `@/*` maps to `mobile/src/*`. Keep non-route code outside `src/app/`
 | Pending-approval gate (live-unlocks via 15s polling) | Built, untested |
 | Home: membership status, banners, announcements | Built, untested |
 | Profile tab (view + logout) | Built |
-| Calorie tracker | **Placeholder screen** |
-| Workout log | **Placeholder screen** |
+| Calorie tracker (day view, macros, water, add/search/custom food, delete) | Built, untested against live Supabase |
+| Workout log (log sessions with exercises/sets/reps/weight, history, delete) | Built, untested against live Supabase |
 | Admin web panel | **Not started** |
 | Push notifications (token registration, sending, expiry reminders) | **Not started** |
 | EAS APK build | Configured, **not yet run** |
@@ -105,6 +108,10 @@ Membership status (Active / Expiring soon / Expired) is **computed in the client
 - The mobile app uses the **anon key only**. The service_role key must never be put in the app, in `.env`, or in the repo. Use it only inside Edge Functions.
 
 ## 5. Conventions
+- **Day keys (`logged_on`, `performed_on`) are the user's local date.** Always send them explicitly using `toDateStr()` from `lib/dates.ts`. Never rely on the DB default `current_date` (UTC) or `toISOString()`, or entries logged late evening IST land on the wrong day.
+- Food and workout screens reload on focus (`useFocusEffect`), so modals just save and `router.back()`.
+- Logged foods copy name and macros into `food_logs` (scaled by servings), so editing a food later doesn't change history.
+- Deleting a workout cascades to its sets. Saving a workout is two inserts; if the sets insert fails the workout row is deleted again.
 - Use `npx expo install <pkg>` (not `npm install`) so versions match the SDK.
 - Expo changes between SDKs. Check https://docs.expo.dev/llms.txt before touching Expo APIs (see `mobile/AGENTS.md`).
 - Before finishing any change: `cd mobile; npx tsc --noEmit; npx expo lint`.
@@ -124,8 +131,8 @@ Membership status (Active / Expiring soon / Expired) is **computed in the client
    - banner manager with image upload to the `banners` bucket
    - announcement composer
    - trainer accounts (set `role = 'trainer'`)
-4. **Calorie tracker:** search `food_items`, add a custom food, log by meal, daily totals, and a water counter.
-5. **Workout log:** create a workout, add exercise sets, duration and intensity, and show history.
+4. **Calorie tracker:** done in the app (see Status). Possible follow-ups: daily calorie goal, recent/favourite foods, per-gram quantities.
+5. **Workout log:** done in the app. Possible follow-ups: edit a workout, templates, per-exercise history/PRs.
 6. **Push notifications:**
    - register the token in `push_tokens` after login
    - Edge Function that sends via the Expo push API on welcome (profile approved), announcement, and expiry reminders at 7, 3 and 0 days (scheduled with pg_cron)

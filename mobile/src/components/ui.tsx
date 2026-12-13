@@ -103,7 +103,45 @@ export function Button({
   );
 }
 
+export function SectionTitle({ children }: { children: ReactNode }) {
+  return <Text style={styles.section}>{children}</Text>;
+}
+
+export function Chip({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[styles.chip, selected && styles.chipSelected]}
+    >
+      <Text
+        style={[styles.chipText, selected && { color: colors.primaryText }]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  section: { color: colors.text, fontSize: 18, fontWeight: "700", marginTop: 8 },
+  chip: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { color: colors.text, fontWeight: "600" },
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 20, gap: 16, flexGrow: 1 },
   title: { color: colors.text, fontSize: 26, fontWeight: "800" },

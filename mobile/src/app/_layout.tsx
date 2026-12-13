@@ -35,6 +35,8 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={active}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="add-food" options={{ presentation: "modal" }} />
+        <Stack.Screen name="new-workout" options={{ presentation: "modal" }} />
       </Stack.Protected>
     </Stack>
   );
