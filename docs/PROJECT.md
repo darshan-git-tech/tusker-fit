@@ -10,11 +10,11 @@ Setup and build commands are in the root [README.md](../README.md). The original
 |---|---|
 | Platforms | Android + iOS from one codebase |
 | Mobile | React Native + Expo (SDK 58), TypeScript, Expo Router |
-| Backend | Supabase (Postgres, Auth, Storage, Edge Functions). No custom server. |
-| Admin | Separate React web panel (`admin/`, **not built yet**), same Supabase project |
+| Backend | Supabase (Postgres, Auth, Storage, Edge Functions). No custom server. **Live**, see section 8. |
+| Admin | Separate React web panel (`admin/`, **not built yet**), same Supabase project. Until it exists, admin actions are done with SQL (see section 8). |
 | Payments | None in-app. Cash/UPI taken at the gym and recorded by an admin. |
 | Language | English only for now |
-| Sign-in | Email + password (phone OTP costs SMS money) |
+| Sign-in | Email + password (phone OTP costs SMS money). Email confirmation is currently **off** for testing, turn it on before launch. |
 | Signup | Self-signup creates a `pending` account that an admin must approve |
 | Push | Expo Notifications (FCM on Android, APNs on iOS) |
 | Store accounts | Not purchased yet. Testing is via a side-loaded APK built with EAS. |
@@ -29,9 +29,9 @@ Tusk/
   Flowchart.jpg              original product flowchart
   supabase/migrations/       SQL schema (0001), API grants (0002), RLS, seed data (run in order in the SQL editor)
   mobile/                    Expo member app
-    app.json                 name, bundle id com.tuskerfit.mysuru, icons, plugins
-    eas.json                 build profiles: preview (APK), development, production (AAB)
-    .env.example             EXPO_PUBLIC_SUPABASE_URL / _ANON_KEY
+    app.json                 name, bundle id com.tuskerfit.mysuru, Expo owner/projectId, icons, plugins
+    eas.json                 build profiles: preview (APK, uses EAS "preview" env vars), development, production (AAB)
+    .env                     local only, gitignored (public Supabase URL + key). Template: .env.example
     src/
       app/                   routes only (Expo Router)
         _layout.tsx          root: AuthProvider + route guards
@@ -53,19 +53,20 @@ Path alias: `@/*` maps to `mobile/src/*`. Keep non-route code outside `src/app/`
 
 | Area | Status |
 |---|---|
-| Supabase schema + RLS + seed foods | Written, **not yet applied to a real project** |
-| Signup, login, logout | Built, **untested against live Supabase** |
-| Pending-approval gate (live-unlocks via 15s polling) | Built, untested |
-| Home: membership status, banners, announcements | Built, untested |
+| Supabase project, schema (0001), grants (0002), RLS, seed foods | **Live and applied** |
+| Signup, login, logout | Built, **works** (browser + Android phone) |
+| Pending-approval gate (live-unlocks via 15s polling) | Built, **works** (approved via SQL). Rejected/suspended screens untested. |
+| Home: membership status, banners, announcements | Built. Renders, but **untested with real data** (no plans/banners/announcements exist yet; needs the admin panel or SQL inserts). |
 | Profile tab (view + logout) | Built |
-| Calorie tracker (day view, macros, water, add/search/custom food, delete) | Built, untested against live Supabase |
-| Workout log (log sessions with exercises/sets/reps/weight, history, delete) | Built, untested against live Supabase |
+| Calorie tracker (day view, macros, water, add/search/custom food, delete) | Built, **works** (tested on Android phone, data persists across logins) |
+| Workout log (log sessions with exercises/sets/reps/weight, history, delete) | Built, **works** (tested on Android phone) |
+| Android APK (EAS preview build) | **Built and installed on a real phone** (see section 8) |
+| iOS build | Not possible yet (needs Apple Developer account) |
 | Admin web panel | **Not started** |
 | Push notifications (token registration, sending, expiry reminders) | **Not started** |
-| EAS APK build | Configured, **not yet run** |
 | Automated tests | None |
 
-Verified so far: `tsc --noEmit` clean, `expo lint` clean, `expo-doctor` 20/20, `expo export --platform android` bundles. Nothing has been run on a device.
+Verified: `tsc --noEmit` clean, `expo lint` clean, `expo-doctor` 20/20, Android bundle builds, and the schema and RLS rules were tested on a local Postgres (pending members blocked, self-approval blocked, members see only their own rows, admin sees all). The signed APK runs on a real Android phone against the live Supabase project.
 
 ## 4. Architecture
 
@@ -82,7 +83,8 @@ Verified so far: `tsc --noEmit` clean, `expo lint` clean, `expo-doctor` 20/20, `
 ### Account lifecycle
 `signUp()` creates an `auth.users` row. A DB trigger (`handle_new_user`) creates a `profiles` row with `status = 'pending'`, `role = 'member'`, copying `full_name` and `phone` from signup metadata. An admin sets `status` to `active` or `rejected` (with `rejection_reason`), or `suspended` later.
 
-### Database (`supabase/migrations/0001_init.sql`)
+### Database (`supabase/migrations/`)
+Run in order in the Supabase SQL editor. `0001_init.sql` creates everything; `0002_grants.sql` grants the API roles table access (newer Supabase projects don't do this automatically, without it every query fails with `permission denied`).
 
 | Table | Purpose |
 |---|---|
@@ -103,7 +105,8 @@ Membership status (Active / Expiring soon / Expired) is **computed in the client
 ### Security model (RLS is on for every table)
 - Helper functions `is_admin()`, `is_staff()` (admin or trainer) and `is_active_member()` are `SECURITY DEFINER`. All require `status = 'active'`.
 - Members read and write only their own rows. Staff can read members, memberships and logs. Only admins write plans, memberships, payments, banners, announcements and profile status.
-- Trigger `protect_profile_columns` blocks non-admins from changing `role`, `status` or `rejection_reason`, even though members can update their own profile row.
+- Trigger `protect_profile_columns` blocks logged-in non-admins from changing `role`, `status` or `rejection_reason`, even though members can update their own profile row. It deliberately does nothing when `auth.uid()` is null (SQL editor, service role), which is how the first admin is created.
+- Table grants (0002) go to `authenticated` and `service_role` only. `anon` has no table access; signup works because the profile row is created by a `SECURITY DEFINER` trigger.
 - Banners and announcements are readable only by active members.
 - The mobile app uses the **anon key only**. The service_role key must never be put in the app, in `.env`, or in the repo. Use it only inside Edge Functions.
 
@@ -121,9 +124,9 @@ Membership status (Active / Expiring soon / Expired) is **computed in the client
 
 ## 6. Remaining work, in order
 
-1. **Apply and verify the backend:** create the Supabase project, run the migration, turn off email confirmation for testing, create the first admin (steps in README), and test signup, approve and login end to end.
-2. **First APK:** `eas build --platform android --profile preview`, install on a phone, and smoke-test.
-3. **Admin web panel** (`admin/`: Vite + React + TypeScript + Tailwind, hosted on Vercel or Netlify):
+Done: backend setup, first admin, first APK (see section 8).
+
+1. **Admin web panel** (`admin/`: Vite + React + TypeScript + Tailwind, hosted on Vercel or Netlify). This is the next priority, because right now approvals, plans and banners need raw SQL:
    - admin login that rejects non-admins
    - pending approvals (approve/reject with reason)
    - member list and search
@@ -131,22 +134,53 @@ Membership status (Active / Expiring soon / Expired) is **computed in the client
    - banner manager with image upload to the `banners` bucket
    - announcement composer
    - trainer accounts (set `role = 'trainer'`)
-4. **Calorie tracker:** done in the app (see Status). Possible follow-ups: daily calorie goal, recent/favourite foods, per-gram quantities.
-5. **Workout log:** done in the app. Possible follow-ups: edit a workout, templates, per-exercise history/PRs.
-6. **Push notifications:**
+   - seed `membership_plans` (none exist yet)
+2. **Calorie tracker / workout log follow-ups:** daily calorie goal, recent/favourite foods, edit a logged entry or workout, templates, per-exercise history/PRs.
+3. **Password reset** and **account deletion** (needed before release; Apple requires deletion).
+4. **Push notifications:**
    - register the token in `push_tokens` after login
    - Edge Function that sends via the Expo push API on welcome (profile approved), announcement, and expiry reminders at 7, 3 and 0 days (scheduled with pg_cron)
    - Android needs a Firebase project and `google-services.json`; iOS needs an Apple Developer account
-7. **Store release:** Google Play ($25 once) and Apple Developer ($99/year). Apple requires in-app account deletion and a pre-approved demo account for reviewers.
+5. **Before real members use it:** turn Supabase email confirmation back on (and set up custom SMTP, the built-in mailer is heavily rate limited), review RLS once more, and set an `eas.json` production profile with its own EAS `production` env vars.
+6. **Store release:** Google Play ($25 once) and Apple Developer ($99/year). Apple requires in-app account deletion and a pre-approved demo account for reviewers.
 
 ### Ideas for later
 QR check-in and streaks, workout templates, body measurements and progress photos, class and trainer schedule, trainer-assigned plans, Kannada UI, online renewals (UPI/Razorpay), WhatsApp reminders.
 
 ## 7. Known gaps and risks
-- Nothing has been tested against live Supabase or on a device yet.
+- Home screen features (membership card, banners, announcements) have not been exercised with real data yet.
 - The 15-second polling on the pending screen is a simplification. It can be replaced with Supabase Realtime on `profiles`.
 - The Home screen shows the latest membership by `end_date`. It does not yet handle future-dated renewals specially.
 - There is no password reset flow yet (needed before release).
 - Trainers have read-only access and no member assignment yet. All trainers can see all members.
+- Email confirmation is off, so anyone can sign up with any email (they still need admin approval to use the app).
 - No automated tests and no CI.
+- The `preview` build profile in `eas.json` sets `"channel": "preview"` but `expo-updates` is not installed, so EAS prints a harmless warning. Remove the channel or install `expo-updates` if OTA updates are wanted.
 - `IMG-20261213-WA0014.jpg` in the repo root is a red/white "Tusker Fit Mysuru" wordmark logo (a wide variant for headers). It is not used by the app yet.
+
+## 8. Environments and operations
+
+Only public identifiers are recorded here. Never write passwords or secret/service_role keys into this repo.
+
+| Item | Value |
+|---|---|
+| GitHub | https://github.com/darshan-git-tech/tusker-fit (branch `main`) |
+| Supabase project | `tusker-fit` (free tier), URL `https://yqagyekgaqwhowmbexfu.supabase.co`, dashboard https://supabase.com/dashboard/project/yqagyekgaqwhowmbexfu |
+| Supabase key in the app | the **publishable** (anon) key only, via `EXPO_PUBLIC_SUPABASE_ANON_KEY` |
+| Expo project | `@tusker-fit/tusker-fit` (owner account `tusker-fit`), https://expo.dev/accounts/tusker-fit/projects/tusker-fit |
+| Android signing key | generated and stored by EAS (remote credentials). Don't delete the Expo project, or updates can no longer install over existing builds. |
+| Android package / iOS bundle id | `com.tuskerfit.mysuru` |
+
+### Config locations
+- **Local dev:** `mobile/.env` (gitignored, copy from `.env.example`).
+- **Cloud builds:** EAS does not read `.env`. Variables live in the EAS `preview` environment: `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` (list with `npx eas-cli env:list preview`). A `production` environment must be created separately before a store build.
+
+### Common tasks
+- **Run locally:** `cd mobile; npx expo start`, press `w` for the browser preview.
+- **Build an APK:** `cd mobile; npx eas-cli build --platform android --profile preview` (needs `npx eas-cli login`). Takes ~15-20 min; the result is a download link/QR on the build page. Free EAS plans have a monthly build quota, so test in the browser preview first.
+- **Create/promote an admin** (SQL editor; the person must have signed up first):
+  `update profiles set role = 'admin', status = 'active' where email = 'person@example.com';`
+- **Approve a member:** same query with `role = 'member'` (or just `set status = 'active'`). Reject: `set status = 'rejected', rejection_reason = '...'`.
+- **Give a member a plan** (until the admin panel exists):
+  `insert into memberships (member_id, plan_name, start_date, end_date) select id, 'Monthly', current_date, current_date + 30 from profiles where email = 'person@example.com';`
+  and optionally a matching row in `payments`.
