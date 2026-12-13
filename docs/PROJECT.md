@@ -30,7 +30,7 @@ Tusk/
   supabase/migrations/       SQL: 0001 schema+RLS, 0002 API grants, 0003 assign_membership() (run in order in the SQL editor)
   admin/                     Admin web panel (Vite + React)
     .env                     local only, gitignored (VITE_SUPABASE_URL / _ANON_KEY). Template: .env.example
-    vercel.json, public/_redirects   SPA fallback for Vercel / Netlify
+    public/_redirects        SPA fallback for Netlify (Cloudflare Pages handles SPA routes automatically)
     src/
       main.tsx, App.tsx      providers + routes (RequireAdmin guard)
       auth.tsx               session + profile context, isAdmin
@@ -71,7 +71,7 @@ Path alias: `@/*` maps to `mobile/src/*`. Keep non-route code outside `src/app/`
 | Profile tab (view + logout) | Built |
 | Calorie tracker (day view, macros, water, add/search/custom food, delete) | Built, **works** (tested on Android phone, data persists across logins) |
 | Workout log (log sessions with exercises/sets/reps/weight, history, delete) | Built, **works** (tested on Android phone) |
-| Android APK (EAS preview build) | **Built and installed on a real phone** (see section 8) |
+| Android APK (EAS preview build) | **Built and installed on a real phone** (see section 8). The installed APK is **older than `main`**: it lacks the expiry off-by-one fix and the full-size banner display. Rebuild when ready (see section 8). |
 | iOS build | Not possible yet (needs Apple Developer account) |
 | Admin web panel | **Built, builds/typechecks/lints clean, login page verified in a browser.** Logged-in pages are untested against live data until `0003` is applied and an admin logs in. Not deployed yet. |
 | Push notifications (token registration, sending, expiry reminders) | **Not started** |
@@ -97,7 +97,7 @@ Admin-only: after login the profile must be `role = 'admin'` and `status = 'acti
 - **Approvals:** approve, or reject with an optional reason shown to the member.
 - **Members / member detail:** search and filter; approve, reject, suspend, reactivate; change role (member/trainer/admin, not your own); assign or renew a membership with payment; membership history (delete to fix mistakes); payment ledger.
 - **Plans:** create, edit, deactivate (no delete, old memberships reference them).
-- **Banners:** click-or-drop upload area (with preview) to the public `banners` bucket (max 3 MB), or paste an external image link; optional link and schedule, show/hide, delete. Images can be any shape: the mobile Home screen (`mobile/src/components/banner-card.tsx`) shows each one in full at its own proportions, full-width and swipeable, with the shape capped between 3:4 portrait and 2.5:1 wide. Banners with an image show no title overlay (put any text in the image itself); the title is only displayed for banners without an image. Known limitation: in some embedded browsers (such as VS Code's Simple Browser) the file dialog doesn't open, so drag-and-drop or an image link works instead; use a normal Edge/Chrome window for the click-to-choose button.
+- **Banners:** click-or-drop upload area (with preview) to the public `banners` bucket (max 3 MB), or paste an external image link; optional link and schedule, show/hide, delete. Images can be any shape: the mobile Home screen (`mobile/src/components/banner-card.tsx`) shows each one in full at its own proportions, full-width and swipeable, with the shape capped between 3:4 portrait and 2.5:1 wide. Banners with an image show no title overlay (put any text in the image itself); the title is only displayed for banners without an image. Known limitation: some browsers block the file dialog (Microsoft Edge's popup blocking did on the developer's machine, while Chrome works), so drag-and-drop or an image link works instead; allow popups for the site or use Chrome for the click-to-choose button.
 - **Announcements:** post a title and message that appears on every active member's Home screen. There is no push yet.
 
 Assigning a plan calls the `assign_membership(...)` database function (migration 0003). It inserts the membership and the payment in one transaction, only for admins, with `end_date = start + duration_days - 1` (inclusive). Renewing early defaults the start to the day after the current end date. The paid date is set in `Asia/Kolkata`.
@@ -150,7 +150,7 @@ Membership status (Active / Expiring soon / Expired) is **computed in the client
 
 Done: backend setup, first admin, first APK, admin web panel code (see sections 3 and 8).
 
-1. **Apply migration 0003, deploy the admin panel** (Vercel or Netlify, root directory `admin`, build `npm run build`, output `dist`, env vars `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`), then smoke-test every admin page with real data and fix what breaks. Create the real plans.
+1. **Apply migration 0003, deploy the admin panel to Cloudflare Pages** (see "Hosting decision" in section 8), then smoke-test every admin page with real data and fix what breaks. Create the real plans.
 2. **Admin follow-ups:** trainers' own view (currently admin-only), member export (CSV), payment edit/void, reorder banners by drag, audit log of admin actions.
 3. **Calorie tracker / workout log follow-ups:** daily calorie goal, recent/favourite foods, edit a logged entry or workout, templates, per-exercise history/PRs.
 4. **Password reset** and **account deletion** (needed before release; Apple requires deletion).
@@ -159,6 +159,7 @@ Done: backend setup, first admin, first APK, admin web panel code (see sections 
    - Edge Function that sends via the Expo push API on welcome (profile approved), announcement, and expiry reminders at 7, 3 and 0 days (scheduled with pg_cron)
    - Android needs a Firebase project and `google-services.json`; iOS needs an Apple Developer account
 6. **Before real members use it:** turn Supabase email confirmation back on (and set up custom SMTP, the built-in mailer is heavily rate limited), review RLS once more, and set an `eas.json` production profile with its own EAS `production` env vars.
+   - Option to consider: Expo over-the-air updates (`expo-updates` + `eas update`) so screen changes reach installed phones in about a minute without a 15-minute APK rebuild. Not set up yet; requires one more build to include it, and only JS/UI changes qualify (native changes still need a rebuild).
 7. **Store release:** Google Play ($25 once) and Apple Developer ($99/year). Apple requires in-app account deletion and a pre-approved demo account for reviewers.
 
 ### Ideas for later
@@ -187,6 +188,12 @@ Only public identifiers are recorded here. Never write passwords or secret/servi
 | Expo project | `@tusker-fit/tusker-fit` (owner account `tusker-fit`), https://expo.dev/accounts/tusker-fit/projects/tusker-fit |
 | Android signing key | generated and stored by EAS (remote credentials). Don't delete the Expo project, or updates can no longer install over existing builds. |
 | Android package / iOS bundle id | `com.tuskerfit.mysuru` |
+
+### Hosting decision for the admin panel
+**Cloudflare Pages (free plan)**, not Vercel. Vercel's free Hobby plan is restricted to personal, non-commercial use, and an admin tool for a business is commercial use, so Vercel would need the paid Pro plan (~$20/month). Cloudflare Pages' free plan allows commercial sites, with unlimited bandwidth and 500 builds/month, far more than this needs. Netlify's free plan also allows commercial use but has a 300-credit monthly cap, which is the fallback. Verified from the vendors' fair-use pages and pricing summaries on 2026-12-14; re-check if budget matters.
+- Setup: Cloudflare dashboard > Workers & Pages > Create > Pages > connect the GitHub repo `darshan-git-tech/tusker-fit`. Root directory `admin`, build command `npm run build`, output directory `dist`, environment variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (public values only). Every push to `main` redeploys.
+- The site gets a free `*.pages.dev` address; a custom domain is optional.
+- The panel is public on the internet, protected by the admin login and by RLS in the database (a non-admin who logs in sees nothing and can change nothing). The page has a `noindex` tag so search engines skip it. Optional extra gate later: Cloudflare Access (free for up to 50 users) in front of the site.
 
 ### Config locations
 - **Local dev:** `mobile/.env` (gitignored, copy from `.env.example`).
