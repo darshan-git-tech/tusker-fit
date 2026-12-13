@@ -27,7 +27,7 @@ Tusk/
   README.md                  setup, run, APK build
   docs/PROJECT.md            this file
   Flowchart.jpg              original product flowchart
-  supabase/migrations/       SQL schema, RLS, seed data (run manually in SQL editor)
+  supabase/migrations/       SQL schema (0001), API grants (0002), RLS, seed data (run in order in the SQL editor)
   mobile/                    Expo member app
     app.json                 name, bundle id com.tuskerfit.mysuru, icons, plugins
     eas.json                 build profiles: preview (APK), development, production (AAB)
@@ -115,7 +115,7 @@ Membership status (Active / Expiring soon / Expired) is **computed in the client
 - Use `npx expo install <pkg>` (not `npm install`) so versions match the SDK.
 - Expo changes between SDKs. Check https://docs.expo.dev/llms.txt before touching Expo APIs (see `mobile/AGENTS.md`).
 - Before finishing any change: `cd mobile; npx tsc --noEmit; npx expo lint`.
-- Schema changes go in a **new** numbered migration file (`0002_...sql`). Never edit an applied one.
+- Schema changes go in a **new** numbered migration file (`0003_...sql`). Never edit an applied one. Newer Supabase projects don't auto-grant table access to the API, so new tables are covered by the default privileges in `0002_grants.sql`; still write RLS policies for every table.
 - Colors come from `lib/theme.ts`. Reuse `components/ui.tsx` instead of restyling raw RN components.
 - Keep `mobile/.env` to public values only.
 

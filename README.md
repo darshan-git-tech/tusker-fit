@@ -11,7 +11,7 @@
 ## One-time setup
 
 1. Create a free project at https://supabase.com.
-2. Supabase dashboard > SQL Editor > paste and run `supabase/migrations/0001_init.sql`.
+2. Supabase dashboard > SQL Editor > paste and run `supabase/migrations/0001_init.sql`, then run `supabase/migrations/0002_grants.sql` (new Supabase projects don't grant table access to the API by default).
 3. Supabase > Authentication > Providers > Email: turn **off** "Confirm email" while testing.
 4. Copy `mobile/.env.example` to `mobile/.env` and fill in the Project URL and anon key
    (Project Settings > API). Only the public anon key goes here, never the service_role key.
