@@ -97,7 +97,7 @@ Admin-only: after login the profile must be `role = 'admin'` and `status = 'acti
 - **Approvals:** approve, or reject with an optional reason shown to the member.
 - **Members / member detail:** search and filter; approve, reject, suspend, reactivate; change role (member/trainer/admin, not your own); assign or renew a membership with payment; membership history (delete to fix mistakes); payment ledger.
 - **Plans:** create, edit, deactivate (no delete, old memberships reference them).
-- **Banners:** upload image to the public `banners` bucket (max 3 MB), optional link and schedule, show/hide, delete.
+- **Banners:** click-or-drop upload area (with preview) to the public `banners` bucket (max 3 MB), or paste an external image link; optional link and schedule, show/hide, delete. The native `<input type="file">` is hidden and triggered by the upload area, which is more reliable than the browser's own file button.
 - **Announcements:** post a title and message that appears on every active member's Home screen. There is no push yet.
 
 Assigning a plan calls the `assign_membership(...)` database function (migration 0003). It inserts the membership and the payment in one transaction, only for admins, with `end_date = start + duration_days - 1` (inclusive). Renewing early defaults the start to the day after the current end date. The paid date is set in `Asia/Kolkata`.

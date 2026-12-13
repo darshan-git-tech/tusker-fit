@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, PageHeader, Spinner } from '../components/ui'
 import { useBanners } from '../data'
 import { fmtDate, toLocalInput } from '../lib/format'
@@ -14,9 +14,30 @@ export default function Banners() {
   const [title, setTitle] = useState('')
   const [link, setLink] = useState('')
   const [file, setFile] = useState<File | null>(null)
+  const [fileError, setFileError] = useState('')
+  const [imageLink, setImageLink] = useState('')
   const [starts, setStarts] = useState(() => toLocalInput(new Date()))
   const [ends, setEnds] = useState('')
   const [order, setOrder] = useState('0')
+
+  const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file])
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview)
+  }, [preview])
+
+  function pick(f: File | undefined | null) {
+    setFileError('')
+    if (!f) return
+    if (!f.type.startsWith('image/')) return setFileError('Choose an image file (JPG, PNG, WebP)')
+    if (f.size > MAX_BYTES) return setFileError('Image must be under 3 MB')
+    setFile(f)
+  }
+
+  function clearFile() {
+    setFile(null)
+    setFileError('')
+    if (fileRef.current) fileRef.current.value = ''
+  }
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['banners'] })
 
@@ -25,13 +46,14 @@ export default function Banners() {
       if (!title.trim()) throw new Error('Enter a title')
       let imageUrl: string | null = null
       if (file) {
-        if (!file.type.startsWith('image/')) throw new Error('Choose an image file')
-        if (file.size > MAX_BYTES) throw new Error('Image must be under 3 MB')
         const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '')
         const path = `${crypto.randomUUID()}.${ext}`
         const { error } = await supabase.storage.from('banners').upload(path, file, { contentType: file.type })
         fail(error)
         imageUrl = supabase.storage.from('banners').getPublicUrl(path).data.publicUrl
+      } else if (imageLink.trim()) {
+        if (!/^https?:\/\//i.test(imageLink.trim())) throw new Error('Image link must start with http:// or https://')
+        imageUrl = imageLink.trim()
       }
       const url = link.trim()
       if (url && !/^https?:\/\//i.test(url)) throw new Error('Link must start with http:// or https://')
@@ -48,10 +70,10 @@ export default function Banners() {
     onSuccess: () => {
       setTitle('')
       setLink('')
-      setFile(null)
+      setImageLink('')
       setEnds('')
       setOrder('0')
-      if (fileRef.current) fileRef.current.value = ''
+      clearFile()
       refresh()
     },
   })
@@ -68,11 +90,10 @@ export default function Banners() {
     mutationFn: async (b: Banner) => {
       const { error } = await supabase.from('banners').delete().eq('id', b.id)
       fail(error)
-      const marker = '/banners/'
-      const idx = b.image_url?.indexOf(marker) ?? -1
-      if (b.image_url && idx >= 0) {
+      const own = `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/banners/`
+      if (b.image_url?.startsWith(own)) {
         // best effort: a leftover file is harmless
-        await supabase.storage.from('banners').remove([b.image_url.slice(idx + marker.length)])
+        await supabase.storage.from('banners').remove([b.image_url.slice(own.length)])
       }
     },
     onSuccess: refresh,
@@ -97,15 +118,54 @@ export default function Banners() {
             <Field label="Title">
               <Input value={title} onChange={(e) => setTitle(e.target.value)} required />
             </Field>
-            <Field label="Image (wide, under 3 MB)">
+            <div className="space-y-1">
+              <span className="text-xs text-muted">Image (wide, under 3 MB)</span>
               <input
                 ref={fileRef}
                 type="file"
                 accept="image/*"
-                className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-brand file:px-3 file:py-2 file:font-semibold file:text-black"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                className="sr-only"
+                tabIndex={-1}
+                onChange={(e) => pick(e.target.files?.[0])}
               />
-            </Field>
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => fileRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    fileRef.current?.click()
+                  }
+                }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  pick(e.dataTransfer.files[0])
+                }}
+                className="flex h-32 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-dashed border-line text-center text-sm text-muted hover:border-brand focus:border-brand focus:outline-none"
+              >
+                {preview ? (
+                  <img src={preview} alt="Selected banner preview" className="h-full w-full object-cover" />
+                ) : (
+                  <span className="px-3">Click to choose an image, or drop one here</span>
+                )}
+              </div>
+              {file && (
+                <p className="flex items-center justify-between gap-2 text-xs text-muted">
+                  <span className="truncate">{file.name}</span>
+                  <button type="button" className="shrink-0 text-bad hover:underline" onClick={clearFile}>
+                    Remove
+                  </button>
+                </p>
+              )}
+              {fileError && <p className="text-xs text-bad">{fileError}</p>}
+            </div>
+            {!file && (
+              <Field label="…or paste an image link (optional)">
+                <Input value={imageLink} onChange={(e) => setImageLink(e.target.value)} placeholder="https://…" />
+              </Field>
+            )}
             <Field label="Link (optional)">
               <Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…" />
             </Field>
