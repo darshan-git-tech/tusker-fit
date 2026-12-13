@@ -119,7 +119,7 @@ export default function Banners() {
               <Input value={title} onChange={(e) => setTitle(e.target.value)} required />
             </Field>
             <div className="space-y-1">
-              <span className="text-xs text-muted">Image (wide, under 3 MB)</span>
+              <span className="text-xs text-muted">Image (any shape, under 3 MB; shown in full on phones)</span>
               <input
                 ref={fileRef}
                 type="file"
@@ -146,7 +146,7 @@ export default function Banners() {
                 className="flex h-32 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-dashed border-line text-center text-sm text-muted hover:border-brand focus:border-brand focus:outline-none"
               >
                 {preview ? (
-                  <img src={preview} alt="Selected banner preview" className="h-full w-full object-cover" />
+                  <img src={preview} alt="Selected banner preview" className="h-full w-full object-contain" />
                 ) : (
                   <span className="px-3">Click to choose an image, or drop one here</span>
                 )}
@@ -197,7 +197,7 @@ export default function Banners() {
             (banners.data ?? []).map((b) => (
               <Card key={b.id} className="flex flex-col gap-4 sm:flex-row">
                 {b.image_url ? (
-                  <img src={b.image_url} alt="" className="h-28 w-full rounded-lg object-cover sm:w-56" />
+                  <img src={b.image_url} alt="" className="h-40 w-full rounded-lg bg-black object-contain sm:w-56" />
                 ) : (
                   <div className="flex h-28 w-full items-center justify-center rounded-lg border border-line text-xs text-muted sm:w-56">
                     No image

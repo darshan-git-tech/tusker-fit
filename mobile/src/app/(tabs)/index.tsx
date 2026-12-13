@@ -1,16 +1,16 @@
 import { useCallback, useState } from "react";
-import { Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
 
+import { BannerCard, type BannerData } from "@/components/banner-card";
 import { Card, Muted, Title } from "@/components/ui";
 import { fromDateStr, toDateStr } from "@/lib/dates";
 import { supabase } from "@/lib/supabase";
-import { colors, radius } from "@/lib/theme";
+import { colors } from "@/lib/theme";
 import { useAuth } from "@/providers/auth";
 
 type Membership = { plan_name: string; start_date: string; end_date: string };
-type Banner = { id: string; title: string; image_url: string | null; link_url: string | null };
 type Announcement = { id: string; title: string; body: string; created_at: string };
 
 // end_date is inclusive: on the last day there is still 1 day left
@@ -29,8 +29,11 @@ function membershipState(m: Membership | null) {
 
 export default function Home() {
   const { profile } = useAuth();
+  const { width: screenWidth } = useWindowDimensions();
+  // full width minus the 20px screen padding on each side
+  const bannerWidth = screenWidth - 40;
   const [membership, setMembership] = useState<Membership | null>(null);
-  const [banners, setBanners] = useState<Banner[]>([]);
+  const [banners, setBanners] = useState<BannerData[]>([]);
   const [news, setNews] = useState<Announcement[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -54,7 +57,7 @@ export default function Home() {
         .limit(10),
     ]);
     setMembership((m.data as Membership | null) ?? null);
-    setBanners((b.data as Banner[]) ?? []);
+    setBanners((b.data as BannerData[]) ?? []);
     setNews((a.data as Announcement[]) ?? []);
   }, []);
 
@@ -91,19 +94,15 @@ export default function Home() {
         </Card>
 
         {banners.length > 0 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={bannerWidth + 12}
+            decelerationRate="fast"
+            contentContainerStyle={{ gap: 12, alignItems: "flex-start" }}
+          >
             {banners.map((b) => (
-              <Pressable
-                key={b.id}
-                disabled={!b.link_url}
-                onPress={() => b.link_url && Linking.openURL(b.link_url)}
-                style={styles.banner}
-              >
-                {b.image_url ? (
-                  <Image source={{ uri: b.image_url }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                ) : null}
-                <Text style={styles.bannerTitle}>{b.title}</Text>
-              </Pressable>
+              <BannerCard key={b.id} banner={b} width={bannerWidth} />
             ))}
           </ScrollView>
         )}
@@ -130,18 +129,6 @@ const styles = StyleSheet.create({
   cardLabel: { color: colors.muted, fontSize: 13 },
   plan: { color: colors.text, fontSize: 22, fontWeight: "800" },
   badge: { alignSelf: "flex-start", borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
-  banner: {
-    width: 280,
-    height: 140,
-    borderRadius: radius,
-    backgroundColor: colors.card,
-    borderColor: colors.border,
-    borderWidth: 1,
-    overflow: "hidden",
-    justifyContent: "flex-end",
-    padding: 12,
-  },
-  bannerTitle: { color: colors.text, fontWeight: "800", fontSize: 16, textShadowColor: "#000", textShadowRadius: 6 },
   section: { color: colors.text, fontSize: 18, fontWeight: "700", marginTop: 8 },
   newsTitle: { color: colors.text, fontWeight: "700", fontSize: 16 },
 });
