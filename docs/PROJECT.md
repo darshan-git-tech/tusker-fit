@@ -2,7 +2,7 @@
 
 Gym membership app for ~300 members, 2 admins and 10-15 trainers. Source of truth for what exists, how it fits together and what is left. Update it whenever something meaningful changes.
 
-Setup and build commands are in the root [README.md](../README.md). The original plan is `Flowchart.jpg` in the repo root. `158491.jpg` is the logo and `158530.jpg` is the gym mural (branding reference).
+Setup and build commands are in the root [README.md](../README.md). The original plan is `Flowchart.jpg` in the repo root. `158491.jpg` is the logo, `158530.jpg` is the gym mural and `IMG-20261213-WA0014.jpg` is the wordmark logo (branding references).
 
 ## 1. Decisions
 
@@ -142,4 +142,4 @@ QR check-in and streaks, workout templates, body measurements and progress photo
 - There is no password reset flow yet (needed before release).
 - Trainers have read-only access and no member assignment yet. All trainers can see all members.
 - No automated tests and no CI.
-- The repo currently contains an unrelated photo, `IMG-20261213-WA0014.jpg`. Remove it if not needed.
+- `IMG-20261213-WA0014.jpg` in the repo root is a red/white "Tusker Fit Mysuru" wordmark logo (a wide variant for headers). It is not used by the app yet.
