@@ -18,7 +18,7 @@ export function useMembers() {
       const { data, error } = await supabase
         .from('profiles')
         .select(
-          'id, full_name, phone, email, role, status, rejection_reason, created_at, memberships(plan_name, start_date, end_date)',
+          'id, full_name, phone, email, role, status, rejection_reason, created_at, memberships!member_id(plan_name, start_date, end_date)',
         )
         .order('created_at', { ascending: false })
       fail(error)

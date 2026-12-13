@@ -30,7 +30,7 @@ export default function MemberDetail() {
       const { data, error } = await supabase
         .from('profiles')
         .select(
-          'id, full_name, phone, email, role, status, rejection_reason, created_at, memberships(id, plan_name, start_date, end_date, created_at)',
+          'id, full_name, phone, email, role, status, rejection_reason, created_at, memberships!member_id(id, plan_name, start_date, end_date, created_at)',
         )
         .eq('id', id)
         .maybeSingle()
