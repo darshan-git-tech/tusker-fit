@@ -1,5 +1,7 @@
 # Tusker Fit Mysuru
 
+> Start with [docs/PROJECT.md](docs/PROJECT.md) for decisions, architecture, current status and the remaining roadmap.
+
 | Folder | What |
 |---|---|
 | `mobile/` | Member app (Expo / React Native, TypeScript) for Android + iOS |
