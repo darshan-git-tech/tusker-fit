@@ -58,11 +58,12 @@ create trigger on_auth_user_created
 after insert on auth.users
 for each row execute function handle_new_user();
 
--- members may edit their own details but never role/status
+-- members may edit their own details but never role/status.
+-- auth.uid() is null for the SQL editor and service-role code, which stay unrestricted.
 create function protect_profile_columns() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if not is_admin() and (new.role is distinct from old.role
+  if auth.uid() is not null and not is_admin() and (new.role is distinct from old.role
       or new.status is distinct from old.status
       or new.rejection_reason is distinct from old.rejection_reason) then
     raise exception 'Not allowed to change role or status';
