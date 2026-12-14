@@ -30,7 +30,7 @@ Tusk/
   supabase/migrations/       SQL: 0001 schema+RLS, 0002 API grants, 0003 assign_membership() (run in order in the SQL editor)
   admin/                     Admin web panel (Vite + React)
     .env                     local only, gitignored (VITE_SUPABASE_URL / _ANON_KEY). Template: .env.example
-    public/_redirects        SPA fallback for Netlify (Cloudflare Pages handles SPA routes automatically)
+    wrangler.jsonc           Cloudflare deploy config (worker name tusker-fit-admin, serves dist/ as a single-page app)
     src/
       main.tsx, App.tsx      providers + routes (RequireAdmin guard)
       auth.tsx               session + profile context, isAdmin
@@ -150,7 +150,7 @@ Membership status (Active / Expiring soon / Expired) is **computed in the client
 
 Done: backend setup, first admin, first APK, admin web panel code (see sections 3 and 8).
 
-1. **Apply migration 0003, deploy the admin panel to Cloudflare Pages** (see "Hosting decision" in section 8), then smoke-test every admin page with real data and fix what breaks. Create the real plans.
+1. **Apply migration 0003, deploy the admin panel to Cloudflare** (see "Hosting decision" in section 8), then smoke-test every admin page with real data and fix what breaks. Create the real plans.
 2. **Admin follow-ups:** trainers' own view (currently admin-only), member export (CSV), payment edit/void, reorder banners by drag, audit log of admin actions.
 3. **Calorie tracker / workout log follow-ups:** daily calorie goal, recent/favourite foods, edit a logged entry or workout, templates, per-exercise history/PRs.
 4. **Password reset** and **account deletion** (needed before release; Apple requires deletion).
@@ -190,9 +190,10 @@ Only public identifiers are recorded here. Never write passwords or secret/servi
 | Android package / iOS bundle id | `com.tuskerfit.mysuru` |
 
 ### Hosting decision for the admin panel
-**Cloudflare Pages (free plan)**, not Vercel. Vercel's free Hobby plan is restricted to personal, non-commercial use, and an admin tool for a business is commercial use, so Vercel would need the paid Pro plan (~$20/month). Cloudflare Pages' free plan allows commercial sites, with unlimited bandwidth and 500 builds/month, far more than this needs. Netlify's free plan also allows commercial use but has a 300-credit monthly cap, which is the fallback. Verified from the vendors' fair-use pages and pricing summaries on 2026-12-14; re-check if budget matters.
-- Setup: Cloudflare dashboard > Workers & Pages > Create > Pages > connect the GitHub repo `darshan-git-tech/tusker-fit`. Root directory `admin`, build command `npm run build`, output directory `dist`, environment variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (public values only). Every push to `main` redeploys.
-- The site gets a free `*.pages.dev` address; a custom domain is optional.
+**Cloudflare (free plan), not Vercel.** Vercel's free Hobby plan is restricted to personal, non-commercial use, and an admin tool for a business is commercial use, so Vercel would need the paid Pro plan (~$20/month). Cloudflare's free plan allows commercial sites, with unlimited static-asset bandwidth and requests. Netlify's free plan also allows commercial use but has a 300-credit monthly cap, which is the fallback (it would need a `public/_redirects` file containing `/* /index.html 200` for SPA routing). Verified from vendor fair-use pages and pricing summaries on 2026-12-14; re-check if budget matters.
+- **How it is deployed:** Cloudflare now recommends *Workers Static Assets* (with Workers Builds for Git deploys) over the older "Pages" product for new sites. [admin/wrangler.jsonc](../admin/wrangler.jsonc) tells Cloudflare to serve `dist/` and send unknown paths to `index.html` (needed for client-side routes such as `/members`). `wrangler` is a dev dependency of `admin`. `npx wrangler deploy --dry-run` (after `npm run build`) validates the config locally.
+- **Dashboard setup:** Workers & Pages > Create application > connect GitHub repo `darshan-git-tech/tusker-fit`. Project name must be exactly `tusker-fit-admin` (it must match `name` in wrangler.jsonc). Root directory `admin`, build command `npm run build`, deploy command `npx wrangler deploy`, build variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (public values only). Every push to `main` redeploys.
+- The site is served from a free `tusker-fit-admin.<account>.workers.dev` address; a custom domain is optional.
 - The panel is public on the internet, protected by the admin login and by RLS in the database (a non-admin who logs in sees nothing and can change nothing). The page has a `noindex` tag so search engines skip it. Optional extra gate later: Cloudflare Access (free for up to 50 users) in front of the site.
 
 ### Config locations

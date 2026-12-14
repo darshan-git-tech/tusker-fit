@@ -37,8 +37,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 and log in with an admin account. Deploy to Cloudflare Pages (free, allows commercial use; Vercel's
-free plan does not) with root directory `admin`, build command `npm run build`, output `dist`, and the two `VITE_` variables.
+Open http://localhost:5173 and log in with an admin account. Deploy to Cloudflare (free, allows commercial use; Vercel's
+free plan does not): the repo contains `admin/wrangler.jsonc`, so connect the GitHub repo in Workers & Pages with root
+directory `admin`, build command `npm run build`, deploy command `npx wrangler deploy`, and the two `VITE_` build variables.
 Details are in docs/PROJECT.md, section 8.
 
 ## APK for your Android phone (no Android Studio needed)
